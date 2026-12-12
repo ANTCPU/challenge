@@ -1,0 +1,88 @@
+diff --git a/app/arena/ArenaUniversalClient.tsx b/app/arena/ArenaUniversalClient.tsx
+index c5ae46c..e4aa54a 100644
+--- a/app/arena/ArenaUniversalClient.tsx
++++ b/app/arena/ArenaUniversalClient.tsx
+@@ -148,6 +148,7 @@ export default function ArenaUniversalClient() {
+ 
+   const [ads,            setAds]           = useState<Ad[]>([]);
+   const [loading,        setLoading]       = useState(true);
++  const [adsLoadFailed,  setAdsLoadFailed] = useState(false);
+   const [user,           setUser]          = useState({ name: '', email: '', brand: '', trialStatus: 'trial', role: '' });
+   const [toast,          setToast]         = useState<Toast | null>(null);
+   const [preview,        setPreview]       = useState<Ad | null>(null);
+@@ -288,18 +289,25 @@ export default function ArenaUniversalClient() {
+   // ─── Data ─────────────────────────────────────────────────────────────────
+   async function fetchAds() {
+     setLoading(true);
+-    const [{ data: adsData }, { data: brandsData }] = await Promise.all([
+-      supabase.from('ads').select('*').eq('status', 'active')
+-        .order('pinned',  { ascending: false })
+-        .order('points',  { ascending: false }),
+-      supabase.from('brand_config').select('brand_name, image_url, color'),
+-    ]);
+-    setAds(adsData || []);
+-    const map: Record<string, BrandCfg> = {};
+-    for (const b of (brandsData || []))
+-      map[b.brand_name] = { image_url: b.image_url, color: b.color };
+-    setBrandConfig(map);
+-    setLoading(false);
++    setAdsLoadFailed(false);
++    try {
++      const [{ data: adsData, error: adsError }, { data: brandsData }] = await Promise.all([
++        supabase.from('ads').select('*').eq('status', 'active')
++          .order('pinned', { ascending: false })
++          .order('points', { ascending: false }),
++        supabase.from('brand_config').select('brand_name, image_url, color'),
++      ]);
++      if (adsError) throw adsError;
++      setAds(adsData || []);
++      const map: Record<string, BrandCfg> = {};
++      for (const b of (brandsData || []))
++        map[b.brand_name] = { image_url: b.image_url, color: b.color };
++      setBrandConfig(map);
++    } catch {
++      setAdsLoadFailed(true);
++    } finally {
++      setLoading(false);
++    }
+   }
+ 
+   // ─── Module loader ────────────────────────────────────────────────────────
+@@ -863,6 +871,11 @@ export default function ArenaUniversalClient() {
+         {/* Ad grid */}
+         {loading ? (
+           <div style={{ textAlign: 'center', padding: '3rem', color: muted }}>{t(locale, 'arena_loading')}</div>
++        ) : adsLoadFailed ? (
++          <div style={{ textAlign: 'center', padding: '3rem', color: muted }}>
++            <p role="alert">{t(locale, 'arena_load_error')}</p>
++            <button type="button" onClick={fetchAds}>{t(locale, 'arena_retry')}</button>
++          </div>
+         ) : ads.length === 0 ? (
+           <div style={{ textAlign: 'center', padding: '3rem', color: muted }}>{t(locale, 'arena_empty')}</div>
+         ) : (
+diff --git a/app/lib/i18n/en.ts b/app/lib/i18n/en.ts
+index cb8c167..cbde298 100644
+--- a/app/lib/i18n/en.ts
++++ b/app/lib/i18n/en.ts
+@@ -167,6 +167,8 @@ export const en: Record<string, string> = {
+ 
+   // ARENA
+   arena_loading:            'Loading the Arena...',
++  arena_load_error:         'The Arena could not load its ads.',
++  arena_retry:              'Try again',
+   arena_empty:              'No active ads yet.',
+   arena_join_title:         'Join the Network',
+   arena_join_sub:           'Get your brand in the Arena.',
+diff --git a/app/lib/i18n/zh.ts b/app/lib/i18n/zh.ts
+index 7a6430a..1854132 100644
+--- a/app/lib/i18n/zh.ts
++++ b/app/lib/i18n/zh.ts
+@@ -171,6 +171,8 @@ export const zh: Record<string, string> = {
+   signin_error_suffix:      ' — 请在上方注册。',
+   // ARENA
+   arena_loading:            '正在加载竞技场...',
++  arena_load_error:         '无法加载竞技场广告。',
++  arena_retry:              '重试',
+   arena_empty:              '暂无活跃广告。',
+   arena_join_title:         '加入网络',
+   arena_join_sub:           '让您的品牌进入竞技场。',
